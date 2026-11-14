@@ -16,6 +16,16 @@ pipeline {
         BACKEND_SOURCE_URL = 'https://github.com/zl875136491/storagent.git'
         TEST_IMAGE = 'python:3.12.10-bookworm'
         PYPI_INDEX_URL = 'https://pypi.tuna.tsinghua.edu.cn/simple'
+        // One outbound proxy for pip. Both spellings are set because pip and
+        // Docker do not agree on case. Direct hosts stay off the proxy.
+        OUTBOUND_PROXY = 'http://proxy.1oa.com.cn:3128'
+        DIRECT_HOSTS = 'localhost,127.0.0.1,::1,10.17.158.118,10.17.158.156,10.41.102.223,10.32.129.241,10.17.158.115,10.8.136.107,10.31.133.207,.1oa.com.cn'
+        HTTP_PROXY = "${OUTBOUND_PROXY}"
+        HTTPS_PROXY = "${OUTBOUND_PROXY}"
+        http_proxy = "${OUTBOUND_PROXY}"
+        https_proxy = "${OUTBOUND_PROXY}"
+        NO_PROXY = "${DIRECT_HOSTS}"
+        no_proxy = "${DIRECT_HOSTS}"
     }
 
     stages {
@@ -89,6 +99,9 @@ pipeline {
                       --volume "$WORKSPACE:/workspace:ro" --workdir /workspace \
                       --env PYTHONDONTWRITEBYTECODE=1 \
                       --env PIP_DISABLE_PIP_VERSION_CHECK=1 --env "PIP_INDEX_URL=$PYPI_INDEX_URL" \
+                      --env "HTTP_PROXY=$HTTP_PROXY" --env "HTTPS_PROXY=$HTTPS_PROXY" \
+                      --env "http_proxy=$http_proxy" --env "https_proxy=$https_proxy" \
+                      --env "NO_PROXY=$NO_PROXY" --env "no_proxy=$no_proxy" \
                       --env REGION=ci \
                       --env CELERY_BROKER_URL=mongodb://localhost/storagent_celery \
                       "$TEST_IMAGE" bash -c '
@@ -113,9 +126,17 @@ pipeline {
                     docker build --provenance=false --platform linux/amd64 \
                       --file worker/storagent-celery/Dockerfile \
                       --build-arg "VCS_REF=$GIT_COMMIT" --build-arg "IMAGE_VERSION=$IMAGE_TAG" \
-                      --build-arg "SOURCE_URL=$SOURCE_URL" --tag "$IMAGE_REF" .
+                      --build-arg "SOURCE_URL=$SOURCE_URL" --build-arg "PIP_INDEX_URL=$PYPI_INDEX_URL" \
+                      --build-arg "HTTP_PROXY=$HTTP_PROXY" --build-arg "HTTPS_PROXY=$HTTPS_PROXY" \
+                      --build-arg "http_proxy=$http_proxy" --build-arg "https_proxy=$https_proxy" \
+                      --build-arg "NO_PROXY=$NO_PROXY" --build-arg "no_proxy=$no_proxy" \
+                      --tag "$IMAGE_REF" .
                     test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE_REF")" = "$GIT_COMMIT"
                     test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.component" }}' "$IMAGE_REF")" = 'celery-worker'
+                    if docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE_REF" | grep -Eiq '^(HTTP_PROXY|HTTPS_PROXY|http_proxy|https_proxy|NO_PROXY|no_proxy)='; then
+                        echo 'Proxy settings leaked into the runtime image environment.' >&2
+                        exit 1
+                    fi
                 '''
             }
         }
@@ -139,6 +160,8 @@ pipeline {
                         }
                         trap cleanup_registry_session EXIT HUP INT TERM
 
+                        # Harbor is on the direct list and is reached without the outbound proxy.
+                        unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
                         printf '%s' "$INFRA_HARBOR_PSW" | docker login "$HARBOR" --username "$INFRA_HARBOR_USR" --password-stdin >/dev/null
                         unset INFRA_HARBOR_USR INFRA_HARBOR_PSW
 
