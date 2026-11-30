@@ -76,7 +76,7 @@ pipeline {
 
                     env.IS_RELEASE_BRANCH = (env.BRANCH_NAME == 'master' || env.BRANCH_NAME == 'main') ? 'true' : 'false'
                     if (env.IS_RELEASE_BRANCH == 'true') {
-                        env.IMAGE_TAG = "sha-${env.GIT_COMMIT.take(12).toLowerCase()}"
+                        env.IMAGE_TAG = "sha-${env.GIT_COMMIT.take(12).toLowerCase()}-backend-${env.BACKEND_GIT_COMMIT.take(12).toLowerCase()}"
                         env.IMAGE_REF = "${env.IMAGE_REPOSITORY}:${env.IMAGE_TAG}"
                         currentBuild.displayName = env.IMAGE_TAG
                         currentBuild.description = "backend=${env.BACKEND_GIT_COMMIT.take(12)}"
@@ -134,12 +134,14 @@ pipeline {
                     docker build --provenance=false --platform linux/amd64 \
                       --file worker/storagent-celery/Dockerfile \
                       --build-arg "VCS_REF=$GIT_COMMIT" --build-arg "IMAGE_VERSION=$IMAGE_TAG" \
+                      --build-arg "BACKEND_VCS_REF=$BACKEND_GIT_COMMIT" \
                       --build-arg "SOURCE_URL=$SOURCE_URL" --build-arg "PIP_INDEX_URL=$PYPI_INDEX_URL" \
                       --build-arg "HTTP_PROXY=$HTTP_PROXY" --build-arg "HTTPS_PROXY=$HTTPS_PROXY" \
                       --build-arg "http_proxy=$http_proxy" --build-arg "https_proxy=$https_proxy" \
                       --build-arg "NO_PROXY=$NO_PROXY" --build-arg "no_proxy=$no_proxy" \
                       --tag "$IMAGE_REF" .
                     test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE_REF")" = "$GIT_COMMIT"
+                    test "$(docker image inspect --format '{{ index .Config.Labels "io.storagent.backend.revision" }}' "$IMAGE_REF")" = "$BACKEND_GIT_COMMIT"
                     test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.component" }}' "$IMAGE_REF")" = 'celery-worker'
                     if docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE_REF" | grep -Eiq '^(HTTP_PROXY|HTTPS_PROXY|http_proxy|https_proxy|NO_PROXY|no_proxy)='; then
                         echo 'Proxy settings leaked into the runtime image environment.' >&2
