@@ -16,6 +16,12 @@ pipeline {
         BACKEND_SOURCE_URL = 'https://github.com/zl875136491/storagent.git'
         TEST_IMAGE = 'python:3.12.10-bookworm'
         PYPI_INDEX_URL = 'https://pypi.tuna.tsinghua.edu.cn/simple'
+        // One outbound proxy for pip. Both spellings are set because pip and
+        // Docker do not agree on case. Direct hosts stay off the proxy.
+        // Jenkins stores environment names case-insensitively, so the shell
+        // exports both spellings itself. Defining both here would drop one.
+        OUTBOUND_PROXY = 'http://proxy.1oa.com.cn:3128'
+        DIRECT_HOSTS = 'localhost,127.0.0.1,::1,10.17.158.118,10.17.158.156,10.41.102.223,10.32.129.241,10.17.158.115,10.8.136.107,10.31.133.207,.1oa.com.cn'
     }
 
     stages {
@@ -70,7 +76,7 @@ pipeline {
 
                     env.IS_RELEASE_BRANCH = (env.BRANCH_NAME == 'master' || env.BRANCH_NAME == 'main') ? 'true' : 'false'
                     if (env.IS_RELEASE_BRANCH == 'true') {
-                        env.IMAGE_TAG = "sha-${env.GIT_COMMIT.take(12).toLowerCase()}"
+                        env.IMAGE_TAG = "sha-${env.GIT_COMMIT.take(12).toLowerCase()}-backend-${env.BACKEND_GIT_COMMIT.take(12).toLowerCase()}"
                         env.IMAGE_REF = "${env.IMAGE_REPOSITORY}:${env.IMAGE_TAG}"
                         currentBuild.displayName = env.IMAGE_TAG
                         currentBuild.description = "backend=${env.BACKEND_GIT_COMMIT.take(12)}"
@@ -83,12 +89,21 @@ pipeline {
             steps {
                 sh '''#!/usr/bin/env bash
                     set -Eeuo pipefail
+                    export HTTP_PROXY="$OUTBOUND_PROXY"
+                    export HTTPS_PROXY="$OUTBOUND_PROXY"
+                    export http_proxy="$OUTBOUND_PROXY"
+                    export https_proxy="$OUTBOUND_PROXY"
+                    export NO_PROXY="$DIRECT_HOSTS"
+                    export no_proxy="$DIRECT_HOSTS"
                     # REGION/CELERY_BROKER_URL are runtime container env, not image build args.
                     # celery_app.py reads them at import, so the smoke test supplies throwaway values.
                     docker run --rm --platform linux/amd64 \
                       --volume "$WORKSPACE:/workspace:ro" --workdir /workspace \
                       --env PYTHONDONTWRITEBYTECODE=1 \
                       --env PIP_DISABLE_PIP_VERSION_CHECK=1 --env "PIP_INDEX_URL=$PYPI_INDEX_URL" \
+                      --env "HTTP_PROXY=$HTTP_PROXY" --env "HTTPS_PROXY=$HTTPS_PROXY" \
+                      --env "http_proxy=$http_proxy" --env "https_proxy=$https_proxy" \
+                      --env "NO_PROXY=$NO_PROXY" --env "no_proxy=$no_proxy" \
                       --env REGION=ci \
                       --env CELERY_BROKER_URL=mongodb://localhost/storagent_celery \
                       "$TEST_IMAGE" bash -c '
@@ -110,12 +125,28 @@ pipeline {
             steps {
                 sh '''#!/usr/bin/env bash
                     set -Eeuo pipefail
+                    export HTTP_PROXY="$OUTBOUND_PROXY"
+                    export HTTPS_PROXY="$OUTBOUND_PROXY"
+                    export http_proxy="$OUTBOUND_PROXY"
+                    export https_proxy="$OUTBOUND_PROXY"
+                    export NO_PROXY="$DIRECT_HOSTS"
+                    export no_proxy="$DIRECT_HOSTS"
                     docker build --provenance=false --platform linux/amd64 \
                       --file worker/storagent-celery/Dockerfile \
                       --build-arg "VCS_REF=$GIT_COMMIT" --build-arg "IMAGE_VERSION=$IMAGE_TAG" \
-                      --build-arg "SOURCE_URL=$SOURCE_URL" --tag "$IMAGE_REF" .
+                      --build-arg "BACKEND_VCS_REF=$BACKEND_GIT_COMMIT" \
+                      --build-arg "SOURCE_URL=$SOURCE_URL" --build-arg "PIP_INDEX_URL=$PYPI_INDEX_URL" \
+                      --build-arg "HTTP_PROXY=$HTTP_PROXY" --build-arg "HTTPS_PROXY=$HTTPS_PROXY" \
+                      --build-arg "http_proxy=$http_proxy" --build-arg "https_proxy=$https_proxy" \
+                      --build-arg "NO_PROXY=$NO_PROXY" --build-arg "no_proxy=$no_proxy" \
+                      --tag "$IMAGE_REF" .
                     test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE_REF")" = "$GIT_COMMIT"
+                    test "$(docker image inspect --format '{{ index .Config.Labels "io.storagent.backend.revision" }}' "$IMAGE_REF")" = "$BACKEND_GIT_COMMIT"
                     test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.component" }}' "$IMAGE_REF")" = 'celery-worker'
+                    if docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE_REF" | grep -Eiq '^(HTTP_PROXY|HTTPS_PROXY|http_proxy|https_proxy|NO_PROXY|no_proxy)='; then
+                        echo 'Proxy settings leaked into the runtime image environment.' >&2
+                        exit 1
+                    fi
                 '''
             }
         }
@@ -139,6 +170,8 @@ pipeline {
                         }
                         trap cleanup_registry_session EXIT HUP INT TERM
 
+                        # Harbor is on the direct list and is reached without the outbound proxy.
+                        unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
                         printf '%s' "$INFRA_HARBOR_PSW" | docker login "$HARBOR" --username "$INFRA_HARBOR_USR" --password-stdin >/dev/null
                         unset INFRA_HARBOR_USR INFRA_HARBOR_PSW
 

@@ -1,14 +1,23 @@
 FROM python:3.12.10-bookworm
 
 ARG VCS_REF=unknown
+ARG BACKEND_VCS_REF=unknown
 ARG IMAGE_VERSION=dev
 ARG SOURCE_URL=https://github.com/zl875136491/storagent
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+# Build-time only. These names are excluded from the committed image config.
+ARG HTTP_PROXY
+ARG HTTPS_PROXY
+ARG NO_PROXY
+ARG http_proxy
+ARG https_proxy
+ARG no_proxy
 
 LABEL org.opencontainers.image.title="Storagent Celery Worker" \
       org.opencontainers.image.source="${SOURCE_URL}" \
       org.opencontainers.image.version="${IMAGE_VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}" \
+      io.storagent.backend.revision="${BACKEND_VCS_REF}" \
       org.opencontainers.image.component="celery-worker"
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 STORAGENT_BACKEND_ROOT=/app/backend/storagent
