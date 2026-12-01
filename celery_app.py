@@ -68,6 +68,7 @@ worker_queue = task_queue_name(
   protocol_version=protocol_version,
 )
 authority_region = normalize_region(os.getenv("SYNC_AUTHORITY_REGION", "beijing"))
+vs_home_region = normalize_region(os.getenv("VS_HOME_REGION", "") or authority_region)
 
 
 broker_url = _required("CELERY_BROKER_URL")
@@ -109,6 +110,13 @@ if region == authority_region:
     beat_schedule["storagent.cluster-health"] = _schedule_entry(
       "storagent.storage.monitor_cluster_health", "CLUSTER_HEALTH_CHECK_INTERVAL_SECONDS", 120,
     )
+if _as_bool("VS_ENABLED", True) and region == vs_home_region:
+  beat_schedule["storagent.virtual-storage-scan"] = _schedule_entry(
+    "storagent.virtual_storage.scan",
+    "VS_SCAN_INTERVAL_SECONDS",
+    5.0,
+    expire_with_interval=True,
+  )
 app.conf.update(
   task_serializer="json",
   result_serializer="json",

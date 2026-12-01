@@ -154,3 +154,10 @@ def recover_queued_tasks(self):
     }
 
   return _run(recover())
+
+
+@app.task(bind=True, name="storagent.virtual_storage.scan", **_PERIODIC_TASK_OPTIONS)
+def scan_virtual_storage(self):
+  require_task_origin(self)
+  from src.virtual_storage.workers.scan import run_scan_once
+  return asyncio.run(run_scan_once(embedded=True))
