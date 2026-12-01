@@ -10,8 +10,8 @@ pipeline {
     }
 
     environment {
-        HARBOR = '10.17.158.118'
-        IMAGE_REPOSITORY = '10.17.158.118/storagent/storagent_celery'
+        HARBOR = 'harbor.1oa.com.cn'
+        IMAGE_REPOSITORY = 'harbor.1oa.com.cn/storagent/storagent_celery'
         SOURCE_URL = 'https://github.com/zl875136491/storagent-celery'
         BACKEND_SOURCE_URL = 'https://github.com/zl875136491/storagent.git'
         TEST_IMAGE = 'python:3.12.10-bookworm'
