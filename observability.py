@@ -229,6 +229,10 @@ def _ensure_indexes() -> None:
     return
 
 
+def _worker_role() -> str:
+  return os.getenv("CELERY_WORKER_ROLE", "all").strip().lower() or "all"
+
+
 def _enqueue_authority_quota_bootstrap() -> None:
   """Queue a quota aggregate refresh as soon as the authority Worker is ready.
 
@@ -239,7 +243,7 @@ def _enqueue_authority_quota_bootstrap() -> None:
   applications call seed_application_quota_aggregate.
   """
   try:
-    from celery_app import app, authority_region, protocol_version, region, worker_queue
+    from celery_app import app, authority_region, heavy_queue, protocol_version, region
     from src.core.celery_routing import task_headers
   except Exception:
     return
@@ -248,8 +252,8 @@ def _enqueue_authority_quota_bootstrap() -> None:
   try:
     app.send_task(
       "storagent.public.refresh_quota_aggregates",
-      queue=worker_queue,
-      routing_key=worker_queue,
+      queue=heavy_queue,
+      routing_key=heavy_queue,
       headers=task_headers(region, protocol_version=protocol_version),
     )
   except Exception:
@@ -312,8 +316,9 @@ def worker_ready(**_kwargs) -> None:
   except Exception:
     pass
   _touch_worker()
-  _enqueue_authority_quota_bootstrap()
-  _enqueue_file_inventory_bootstrap()
+  if _worker_role() != "fast":
+    _enqueue_authority_quota_bootstrap()
+    _enqueue_file_inventory_bootstrap()
 
 
 @signals.heartbeat_sent.connect

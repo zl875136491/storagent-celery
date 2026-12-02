@@ -22,13 +22,4 @@ if ! printf '%s' "${protocol}" | grep -Eq '^[1-9][0-9]{0,7}$'; then
   echo "invalid CELERY_TASK_PROTOCOL_VERSION: ${protocol}" >&2
   exit 2
 fi
-worker_queue="${prefix}.${region}.v${protocol}"
-export CELERY_TASK_QUEUE="${worker_queue}"
-worker_name="${CELERY_WORKER_NAME:-storagent-${region}@%h}"
-args=(worker --events --queues="${worker_queue}" --hostname="${worker_name}" --loglevel="${CELERY_LOG_LEVEL:-INFO}" --concurrency="${CELERY_WORKER_CONCURRENCY:-2}")
-case "${CELERY_BEAT_ENABLED:-true}" in
-  1|true|TRUE|yes|YES|on|ON)
-    args+=(--beat --scheduler="scheduler:RegionMongoBeatScheduler")
-    ;;
-esac
-exec celery -A celery_app:app "${args[@]}"
+exec python3 "${worker_dir}/celery_supervisor.py"
