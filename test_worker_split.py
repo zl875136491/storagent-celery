@@ -43,6 +43,7 @@ class WorkerSplitTest(unittest.TestCase):
     self.assertEqual(beat["storagent.virtual-storage-scan"]["options"]["queue"], "storagent.beijing.fast.v2")
     self.assertEqual(beat["storagent.recover-queued-maintenance"]["options"]["queue"], "storagent.beijing.fast.v2")
     self.assertEqual(beat["storagent.cluster-health"]["options"]["queue"], "storagent.beijing.fast.v2")
+    self.assertEqual(beat["storagent.replication-convergence-probe"]["options"]["queue"], "storagent.beijing.fast.v2")
     self.assertEqual(beat["storagent.cleanup-expired-tokens"]["options"]["queue"], "storagent.beijing.fast.v2")
     self.assertEqual(beat["storagent.file-inventory-sync"]["options"]["queue"], "storagent.beijing.v2")
     self.assertEqual(beat["storagent.etcd-reconcile"]["options"]["queue"], "storagent.beijing.v2")
@@ -86,6 +87,13 @@ class WorkerSplitTest(unittest.TestCase):
     self.assertIn("--queues=storagent.beijing.fast.v2", fast.argv)
     self.assertEqual(fast.env["CELERY_WORKER_ROLE"], "fast")
     self.assertEqual(fast.env["CELERY_BEAT_ENABLED"], "false")
+
+  def test_external_vs_bridge_disables_embedded_vs_scan_schedule(self) -> None:
+    mod = self._reload_celery_app(
+      CELERY_WORKER_ROLE="heavy",
+      VS_INTERNAL_BASE_URL="https://10.32.12.110:8443",
+    )
+    self.assertNotIn("storagent.virtual-storage-scan", mod.app.conf.beat_schedule)
 
 
 if __name__ == "__main__":

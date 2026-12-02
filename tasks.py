@@ -103,6 +103,13 @@ def monitor_cluster_health(self):
   return _run(monitor_cluster_health_task(single_pass=True))
 
 
+@app.task(bind=True, name="storagent.storage.probe_replication_convergence", **_PERIODIC_TASK_OPTIONS)
+def probe_replication_convergence(self):
+  require_task_origin(self)
+  from src.modules.storage.convergence import probe_replication_convergence_once
+  return _run(probe_replication_convergence_once())
+
+
 @app.task(bind=True, name="storagent.etcd.execute", **_MANUAL_TASK_OPTIONS)
 def execute_etcd_task(self, task_id: str, actor: str, revision: int | None = None):
   origin_region = require_task_origin(self)

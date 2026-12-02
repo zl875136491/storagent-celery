@@ -129,6 +129,13 @@ beat_schedule = {
     "storagent.maintenance.recover_queued_tasks", "CELERY_OPERATION_WATCHDOG_INTERVAL_SECONDS", 60,
   ),
 }
+if _as_bool("REPLICATION_CONVERGENCE_ENABLED", True):
+  beat_schedule["storagent.replication-convergence-probe"] = _schedule_entry(
+    "storagent.storage.probe_replication_convergence",
+    "REPLICATION_PROBE_INTERVAL_SECONDS",
+    60,
+    expire_with_interval=True,
+  )
 if _as_bool("OBJECT_ARCHIVE_ENABLED", False):
   beat_schedule["storagent.archive-expired-objects"] = _schedule_entry(
     "storagent.files.archive_expired_objects", "OBJECT_ARCHIVE_INTERVAL_SECONDS", 300,
@@ -149,7 +156,7 @@ if region == authority_region:
     beat_schedule["storagent.cluster-health"] = _schedule_entry(
       "storagent.storage.monitor_cluster_health", "CLUSTER_HEALTH_CHECK_INTERVAL_SECONDS", 120,
     )
-if _as_bool("VS_ENABLED", True) and region == vs_home_region:
+if _as_bool("VS_ENABLED", True) and not os.getenv("VS_INTERNAL_BASE_URL", "").strip() and region == vs_home_region:
   beat_schedule["storagent.virtual-storage-scan"] = _schedule_entry(
     "storagent.virtual_storage.scan",
     "VS_SCAN_INTERVAL_SECONDS",
