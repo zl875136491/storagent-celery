@@ -27,10 +27,10 @@ RUN groupadd --gid 10001 storagent \
     && useradd --uid 10001 --gid storagent --create-home --shell /usr/sbin/nologin storagent
 
 COPY worker/storagent-celery/requirements.txt ./requirements.txt
-RUN python -m pip install --no-cache-dir --disable-pip-version-check --index-url "${PIP_INDEX_URL}" -r requirements.txt
+RUN python -m pip install --no-cache-dir --disable-pip-version-check --timeout 120 --retries 10 --index-url "${PIP_INDEX_URL}" -r requirements.txt
 
 COPY backend/storagent/requirements.txt ./backend-requirements.txt
-RUN python -m pip install --no-cache-dir --disable-pip-version-check --index-url "${PIP_INDEX_URL}" -r backend-requirements.txt
+RUN python -m pip install --no-cache-dir --disable-pip-version-check --timeout 120 --retries 10 --index-url "${PIP_INDEX_URL}" -r backend-requirements.txt
 
 COPY backend/storagent/src ./backend/storagent/src
 COPY backend/storagent/__init__.py ./backend/storagent/__init__.py

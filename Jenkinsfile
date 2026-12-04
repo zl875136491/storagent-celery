@@ -108,8 +108,8 @@ pipeline {
                       --env CELERY_BROKER_URL=mongodb://localhost/storagent_celery \
                       "$TEST_IMAGE" bash -c '
                         set -Eeuo pipefail
-                        python -m pip install --no-cache-dir -r worker/storagent-celery/requirements.txt
-                        python -m pip install --no-cache-dir -r backend/storagent/requirements.txt
+                        python -m pip install --no-cache-dir --timeout 120 --retries 10 -r worker/storagent-celery/requirements.txt
+                        python -m pip install --no-cache-dir --timeout 120 --retries 10 -r backend/storagent/requirements.txt
                         mkdir -p /tmp/syntax-check
                         cp -a worker/storagent-celery backend/storagent /tmp/syntax-check/
                         python -m compileall -q /tmp/syntax-check/storagent-celery /tmp/syntax-check/storagent/src
